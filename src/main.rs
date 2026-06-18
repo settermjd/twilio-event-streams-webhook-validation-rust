@@ -3,7 +3,7 @@ use axum::{
     extract::{Query, State},
     http::{StatusCode, header::HeaderMap},
     response::IntoResponse,
-    routing::post,
+    routing::{get, post},
 };
 use log::info;
 use query_string_builder::QueryString;
@@ -74,7 +74,8 @@ async fn main() {
     tracing_subscriber::fmt::init();
 
     let app = Router::new()
-        .route("/webhook", post(handle_webhook))
+        .route("/webhook", post(handle_post_webhook))
+        .route("/webhook", get(handle_get_webhook))
         .method_not_allowed_fallback(handle_405)
         .fallback(handle_404)
         .with_state(AppState::new());
@@ -103,7 +104,7 @@ async fn handle_405() -> impl IntoResponse {
 /// creating a hash from it, then comparing it to the one that is contained in the
 /// 'X-Twilio-Signature' header. If the two signatures/hashes match, the then the request came from
 /// Twilio. If not, then it's considered to be forged.
-async fn handle_webhook(
+async fn handle_post_webhook(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
@@ -116,9 +117,36 @@ async fn handle_webhook(
     };
 
     if state.validator.validate_body(
-        &state.build_external_url(Some("webhook"), params),
-        &signature_header.to_string(),
+        &mut state.build_external_url(Some("webhook"), &params),
+        signature_header,
         body.as_bytes(),
+    ) {
+        info!("Request was VALID");
+    } else {
+        info!("Request was INVALID");
+    }
+}
+
+/// This parses the incoming webhook (request) and checks if it legitimately came from Twilio
+///
+/// It does this by using the 'X-Twilio-Signature' header, the app's external URL, and body,
+/// creating a hash from it, then comparing it to the one that is contained in the
+/// 'X-Twilio-Signature' header. If the two signatures/hashes match, the then the request came from
+/// Twilio. If not, then it's considered to be forged.
+async fn handle_get_webhook(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+) {
+    let signature_header = match headers.get("X-Twilio-Signature") {
+        Some(value) => value.to_str().unwrap(),
+        None => panic!("Could not retrieve the X-Twilio-Signature"),
+    };
+
+    if state.validator.validate(
+        &mut state.build_external_url(Some("webhook"), &params),
+        &HashMap::new(),
+        signature_header,
     ) {
         info!("Request was VALID");
     } else {
