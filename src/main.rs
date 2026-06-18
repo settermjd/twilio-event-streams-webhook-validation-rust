@@ -6,8 +6,9 @@ use axum::{
     routing::post,
 };
 use log::info;
+use query_string_builder::QueryString;
 use rustlio::twilio::security;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use url::Url;
 
 #[derive(Clone)]
@@ -44,14 +45,7 @@ impl AppState {
     /// request handlers. It's rather simplistic in that it doesn't perform URL-encoding on the
     /// query parameters, and only performs simplistic checking on the path. However, for the sakes
     /// of a simplistic implementation, it does the job.
-    fn build_external_url(&self, path: Option<&str>, params: HashMap<String, String>) -> Url {
-        // Convert the request's query parameters into a URL-encoded string
-        let mut query_params: Vec<String> = params
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<String>>();
-        query_params.sort();
-
+    fn build_external_url(&self, path: Option<&str>, params: &HashMap<String, String>) -> Url {
         let mut url = Url::parse(&self.external_url).expect("could not parse the provided URL");
 
         if path.is_some() {
@@ -59,8 +53,17 @@ impl AppState {
             url.set_path(query_path);
         }
 
-        let encoded_params = query_params.join("&");
-        url.set_query(Some(encoded_params.as_str()));
+        if !params.is_empty() {
+            let sorted_params = BTreeMap::from_iter(params);
+
+            let mut qs = QueryString::new();
+            for (key, value) in sorted_params {
+                qs.push(key, value);
+            }
+
+            // Build and add the query string, minus the preceding ?
+            url.set_query(Some(qs.to_string().as_str().trim_start_matches("?")));
+        }
 
         url
     }

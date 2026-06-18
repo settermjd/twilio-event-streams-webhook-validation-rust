@@ -985,6 +985,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "query-string-builder"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "902dd46fd196c802e5b621cce8f5e4d3ff779424b2e37c07662fe88efcf1c7e3"
+dependencies = [
+ "percent-encoding",
+]
+
+[[package]]
 name = "quinn"
 version = "0.11.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1764,6 +1773,7 @@ dependencies = [
  "dotenvy",
  "log",
  "ordermap",
+ "query-string-builder",
  "rustlio",
  "serde",
  "serde_json",
